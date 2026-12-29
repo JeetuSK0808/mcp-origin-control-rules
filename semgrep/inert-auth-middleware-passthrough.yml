@@ -1,0 +1,84 @@
+rules:
+  # ----------------------------------------------------------------------------
+  # Class 3 (continued): Inert middleware. The existing inert-protection-control.yml
+  # catches auth GUARD functions that unconditionally allow (return True / pass /
+  # return true) and an auth middleware installed with an empty credential. These
+  # two rules catch the MIDDLEWARE-wrapper form of the same flaw: an auth-named
+  # middleware that forwards the request (calls next / ServeHTTP) without ever
+  # checking anything. The middleware is present in the chain - a reviewer sees
+  # "there is auth" - but it can never deny. (The sibling-route asymmetry half,
+  # where one route is wrapped and a sibling is not, needs whole-program route
+  # enumeration and lives in the CodeQL queries.)
+  # ----------------------------------------------------------------------------
+
+  - id: inert-auth-middleware-passthrough-typescript
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: >-
+      This Express-style middleware is named like an auth/authorization check
+      but its entire body just calls next() - it forwards every request without
+      validating anything. The middleware reads as protection but enforces
+      nothing (an inert control). Validate the credential and respond 401/403
+      (and return) before calling next() on the authorized path.
+    patterns:
+      - pattern-either:
+          - pattern: function $F($REQ, $RES, $NEXT) { $NEXT(); }
+          - pattern: const $F = ($REQ, $RES, $NEXT) => { $NEXT(); }
+          - pattern: const $F = ($REQ, $RES, $NEXT) => $NEXT()
+      - metavariable-regex:
+          metavariable: $F
+          regex: (?i).*(auth|guard|require|permission|verify|protect|ensure|isadmin|isallowed|authoriz|authenticat).*
+    metadata:
+      cwe:
+        - "CWE-693: Protection Mechanism Failure"
+        - "CWE-862: Missing Authorization"
+      owasp:
+        - "A01:2021 - Broken Access Control"
+      references:
+        - https://cwe.mitre.org/data/definitions/693.html
+        - https://expressjs.com/en/guide/using-middleware.html
+      category: security
+      subcategory: [audit]
+      technology: [express, node, typescript]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: HIGH
+      license: LGPL-2.1-only
+      vera-class: "3-inert-control"
+
+  - id: inert-auth-middleware-passthrough-go
+    languages: [go]
+    severity: WARNING
+    message: >-
+      This net/http middleware is named like an auth check but its wrapped
+      handler just calls next.ServeHTTP - it forwards every request without
+      validating anything. The middleware is in the chain but can never deny (an
+      inert control). Check the credential and write an error status (and return)
+      before calling next.ServeHTTP on the authorized path.
+    patterns:
+      - pattern: |
+          func $F($NEXT http.Handler) http.Handler {
+              return http.HandlerFunc(func($W http.ResponseWriter, $R *http.Request) {
+                  $NEXT.ServeHTTP($W, $R)
+              })
+          }
+      - metavariable-regex:
+          metavariable: $F
+          regex: (?i).*(auth|guard|require|permission|verify|protect|ensure|isadmin|isallowed|authoriz|authenticat).*
+    metadata:
+      cwe:
+        - "CWE-693: Protection Mechanism Failure"
+        - "CWE-862: Missing Authorization"
+      owasp:
+        - "A01:2021 - Broken Access Control"
+      references:
+        - https://cwe.mitre.org/data/definitions/693.html
+        - https://pkg.go.dev/net/http#Handler
+      category: security
+      subcategory: [audit]
+      technology: [go]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: HIGH
+      license: LGPL-2.1-only
+      vera-class: "3-inert-control"

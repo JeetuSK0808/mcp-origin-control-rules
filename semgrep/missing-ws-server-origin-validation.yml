@@ -1,0 +1,83 @@
+rules:
+  # ----------------------------------------------------------------------------
+  # Class 1 (continued): Missing Origin validation on a WebSocket server, in
+  # frameworks beyond the gorilla/coder Go upgraders already covered by
+  # loopback-missing-origin-validation.yml. Neither the Node `ws` library nor the
+  # Python `websockets` library checks the Origin header by default, so a
+  # loopback- or LAN-bound server accepts handshakes from any web page the victim
+  # visits (cross-site WebSocket hijacking). These are absence-of-check findings,
+  # so they are WARNING/audit: confirm an Origin allowlist gates the handshake.
+  # ----------------------------------------------------------------------------
+
+  - id: missing-ws-server-origin-check-typescript
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: >-
+      A Node `ws` WebSocketServer is created without a verifyClient option. The
+      `ws` library does not validate the Origin header on its own, so without a
+      verifyClient (or an equivalent handshake check) this server accepts
+      WebSocket connections from any origin - cross-site WebSocket hijacking if
+      it is reachable from the victim's browser. Add verifyClient that checks
+      info.origin against an explicit allowlist, or validate Origin on 'upgrade'.
+    patterns:
+      - pattern-either:
+          - pattern: new WebSocketServer({...})
+          - pattern: new WebSocket.Server({...})
+          - pattern: new ws.Server({...})
+      - pattern-not: |
+          new WebSocketServer({..., verifyClient: ..., ...})
+      - pattern-not: |
+          new WebSocket.Server({..., verifyClient: ..., ...})
+      - pattern-not: |
+          new ws.Server({..., verifyClient: ..., ...})
+    metadata:
+      cwe:
+        - "CWE-1385: Missing Origin Validation in WebSockets"
+        - "CWE-346: Origin Validation Error"
+      owasp:
+        - "A05:2021 - Security Misconfiguration"
+      references:
+        - https://cwe.mitre.org/data/definitions/1385.html
+        - https://github.com/websockets/ws/blob/master/doc/ws.md
+      category: security
+      subcategory: [audit]
+      technology: [node, ws, typescript]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: HIGH
+      license: LGPL-2.1-only
+      vera-class: "1-loopback-origin"
+
+  - id: missing-websockets-origin-allowlist-python
+    languages: [python]
+    severity: WARNING
+    message: >-
+      websockets.serve() is called without an origins allowlist. The Python
+      `websockets` library performs no Origin check unless origins=[...] is
+      passed, so a loopback- or LAN-bound server accepts handshakes from any
+      page the victim visits (cross-site WebSocket hijacking). Pass
+      origins=[...] with the exact allowed Origin values (use None entries only
+      for intentionally non-browser clients).
+    patterns:
+      - pattern-either:
+          - pattern: websockets.serve(...)
+          - pattern: websockets.server.serve(...)
+      - pattern-not: websockets.serve(..., origins=$O, ...)
+      - pattern-not: websockets.server.serve(..., origins=$O, ...)
+    metadata:
+      cwe:
+        - "CWE-1385: Missing Origin Validation in WebSockets"
+        - "CWE-346: Origin Validation Error"
+      owasp:
+        - "A05:2021 - Security Misconfiguration"
+      references:
+        - https://cwe.mitre.org/data/definitions/1385.html
+        - https://websockets.readthedocs.io/en/stable/reference/server.html
+      category: security
+      subcategory: [audit]
+      technology: [python, websockets]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: HIGH
+      license: LGPL-2.1-only
+      vera-class: "1-loopback-origin"

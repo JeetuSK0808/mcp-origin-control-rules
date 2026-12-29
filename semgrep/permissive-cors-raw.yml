@@ -1,0 +1,241 @@
+rules:
+  # ----------------------------------------------------------------------------
+  # Class 2 (continued): Permissive CORS expressed WITHOUT a CORS middleware -
+  # raw response-header manipulation and framework CORS extensions. The existing
+  # permissive-cors-localhost.yml covers the middleware forms (FastAPI/Starlette
+  # CORSMiddleware, rs/cors, express cors()). These rules cover the same flaw
+  # class as it appears in hand-rolled CORS and in other frameworks:
+  #   - reflecting the request Origin into Access-Control-Allow-Origin (Flask,
+  #     aiohttp, Starlette, raw Node http, raw Go net/http);
+  #   - setting ACAO "*" together with Access-Control-Allow-Credentials "true"
+  #     by hand;
+  #   - flask-cors CORS()/cross_origin(supports_credentials=True) with a wildcard
+  #     or default ("*") origin;
+  #   - aiohttp-cors ResourceOptions(allow_credentials=True) under a "*" origin.
+  # Reflecting the Origin with credentials, or ACAO "*" with credentials, lets any
+  # website make credentialed cross-origin requests and read the responses.
+  # Real-world anchor for origin-reflection-with-credentials: CVE-2026-54290.
+  # ----------------------------------------------------------------------------
+
+  - id: permissive-cors-reflect-origin-python
+    languages: [python]
+    severity: ERROR
+    message: >-
+      The Access-Control-Allow-Origin response header is set to the request's
+      own Origin header (origin reflection). Reflecting the caller's origin
+      trusts every site; combined with Access-Control-Allow-Credentials it lets
+      any page read this service's authenticated responses. This is hand-rolled
+      CORS in Flask/aiohttp/Starlette - set ACAO to a value chosen from an
+      explicit server-side allowlist instead of echoing the request Origin.
+    pattern-either:
+      - pattern: $RESP.headers["Access-Control-Allow-Origin"] = $REQ.headers.get("Origin")
+      - pattern: $RESP.headers["Access-Control-Allow-Origin"] = $REQ.headers.get("origin")
+      - pattern: $RESP.headers["Access-Control-Allow-Origin"] = $REQ.headers.get("Origin", ...)
+      - pattern: $RESP.headers["Access-Control-Allow-Origin"] = $REQ.headers.get("origin", ...)
+      - pattern: $RESP.headers["Access-Control-Allow-Origin"] = $REQ.headers["Origin"]
+      - pattern: $RESP.headers["Access-Control-Allow-Origin"] = $REQ.headers["origin"]
+      - pattern: $RESP.headers.add("Access-Control-Allow-Origin", $REQ.headers.get("Origin"))
+      - pattern: $RESP.headers.add("Access-Control-Allow-Origin", $REQ.headers["Origin"])
+    metadata:
+      cwe:
+        - "CWE-942: Permissive Cross-domain Policy with Untrusted Domain"
+        - "CWE-346: Origin Validation Error"
+      owasp:
+        - "A05:2021 - Security Misconfiguration"
+      references:
+        - https://cwe.mitre.org/data/definitions/346.html
+        - https://cwe.mitre.org/data/definitions/942.html
+        - https://nvd.nist.gov/vuln/detail/CVE-2026-54290
+        - https://developer.mozilla.org/en-US/docs/Web/HTTP/CORS
+      category: security
+      subcategory: [vuln]
+      technology: [flask, aiohttp, starlette, python]
+      confidence: HIGH
+      likelihood: HIGH
+      impact: HIGH
+      license: LGPL-2.1-only
+      vera-class: "2-permissive-cors"
+
+  - id: permissive-cors-raw-wildcard-credentials-python
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Access-Control-Allow-Origin is set to "*" and
+      Access-Control-Allow-Credentials to "true" on the same response by hand.
+      Browsers forbid this combination for CORS middleware; setting the headers
+      directly bypasses that guard and asks every site to send credentials and
+      read the responses. Pin ACAO to an explicit origin from an allowlist, or
+      do not send credentials.
+    patterns:
+      - pattern-either:
+          - pattern: |
+              $RESP.headers["Access-Control-Allow-Origin"] = "*"
+              ...
+              $RESP.headers["Access-Control-Allow-Credentials"] = "true"
+          - pattern: |
+              $RESP.headers["Access-Control-Allow-Credentials"] = "true"
+              ...
+              $RESP.headers["Access-Control-Allow-Origin"] = "*"
+    metadata:
+      cwe:
+        - "CWE-942: Permissive Cross-domain Policy with Untrusted Domain"
+        - "CWE-346: Origin Validation Error"
+      owasp:
+        - "A05:2021 - Security Misconfiguration"
+      references:
+        - https://cwe.mitre.org/data/definitions/942.html
+        - https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Access-Control-Allow-Credentials
+      category: security
+      subcategory: [vuln]
+      technology: [flask, aiohttp, starlette, python]
+      confidence: HIGH
+      likelihood: HIGH
+      impact: HIGH
+      license: LGPL-2.1-only
+      vera-class: "2-permissive-cors"
+
+  - id: flask-cors-wildcard-credentials-python
+    languages: [python]
+    severity: ERROR
+    message: >-
+      flask-cors is configured with supports_credentials=True and a wildcard or
+      default ("*") origin. flask-cors defaults the origin to "*" when none is
+      given, so CORS(app, supports_credentials=True) credentials every origin.
+      With credentials enabled, any site can make authenticated cross-origin
+      requests. Pass an explicit origins=[...] allowlist, or disable credentials.
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern: CORS(..., supports_credentials=True, ...)
+                  - pattern: cross_origin(..., supports_credentials=True, ...)
+              - pattern-not: CORS(..., origins=$O, ...)
+              - pattern-not: cross_origin(..., origins=$O, ...)
+              - pattern-not: CORS(..., resources=$R, ...)
+          - pattern: CORS(..., origins="*", ..., supports_credentials=True, ...)
+          - pattern: CORS(..., origins=["*"], ..., supports_credentials=True, ...)
+          - pattern: CORS(..., supports_credentials=True, ..., origins="*", ...)
+          - pattern: CORS(..., supports_credentials=True, ..., origins=["*"], ...)
+          - pattern: cross_origin(..., origins="*", ..., supports_credentials=True, ...)
+          - pattern: cross_origin(..., supports_credentials=True, ..., origins="*", ...)
+          - pattern: cross_origin(..., origins=["*"], ..., supports_credentials=True, ...)
+          - pattern: cross_origin(..., supports_credentials=True, ..., origins=["*"], ...)
+    metadata:
+      cwe:
+        - "CWE-942: Permissive Cross-domain Policy with Untrusted Domain"
+        - "CWE-346: Origin Validation Error"
+      owasp:
+        - "A05:2021 - Security Misconfiguration"
+      references:
+        - https://cwe.mitre.org/data/definitions/942.html
+        - https://flask-cors.readthedocs.io/en/latest/configuration.html
+        - https://developer.mozilla.org/en-US/docs/Web/HTTP/CORS
+      category: security
+      subcategory: [vuln]
+      technology: [flask, python]
+      confidence: HIGH
+      likelihood: HIGH
+      impact: HIGH
+      license: LGPL-2.1-only
+      vera-class: "2-permissive-cors"
+
+  - id: aiohttp-cors-wildcard-credentials-python
+    languages: [python]
+    severity: ERROR
+    message: >-
+      aiohttp-cors is configured with a "*" (all-origins) default mapped to a
+      ResourceOptions(allow_credentials=True). Allowing credentials for every
+      origin lets any site read this service's authenticated responses. Map
+      credentials only to explicit origins (replace the "*" key with each
+      allowed origin), or set allow_credentials=False.
+    pattern-either:
+      - pattern: |
+          aiohttp_cors.setup($APP, defaults={"*": aiohttp_cors.ResourceOptions(..., allow_credentials=True, ...)})
+      - pattern: |
+          $CORS.add($RES, {"*": aiohttp_cors.ResourceOptions(..., allow_credentials=True, ...)})
+    metadata:
+      cwe:
+        - "CWE-942: Permissive Cross-domain Policy with Untrusted Domain"
+        - "CWE-346: Origin Validation Error"
+      owasp:
+        - "A05:2021 - Security Misconfiguration"
+      references:
+        - https://cwe.mitre.org/data/definitions/942.html
+        - https://github.com/aio-libs/aiohttp-cors
+        - https://developer.mozilla.org/en-US/docs/Web/HTTP/CORS
+      category: security
+      subcategory: [vuln]
+      technology: [aiohttp, python]
+      confidence: HIGH
+      likelihood: HIGH
+      impact: HIGH
+      license: LGPL-2.1-only
+      vera-class: "2-permissive-cors"
+
+  - id: permissive-cors-reflect-origin-typescript
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      The Access-Control-Allow-Origin response header is set to the request's
+      own Origin header (origin reflection) in a raw Node/Express handler.
+      Reflecting the caller's origin trusts every site; with credentials enabled
+      any page can read this service's authenticated responses (the CVE-2026-54290
+      pattern). Choose ACAO from an explicit server-side allowlist instead of
+      echoing req.headers.origin.
+    pattern-either:
+      - pattern: $RES.setHeader("Access-Control-Allow-Origin", $REQ.headers.origin)
+      - pattern: $RES.header("Access-Control-Allow-Origin", $REQ.headers.origin)
+      - pattern: $RES.set("Access-Control-Allow-Origin", $REQ.headers.origin)
+      - pattern: $RES.setHeader("Access-Control-Allow-Origin", $REQ.headers["origin"])
+      - pattern: $RES.header("Access-Control-Allow-Origin", $REQ.headers["origin"])
+      - pattern: $RES.set("Access-Control-Allow-Origin", $REQ.headers["origin"])
+    metadata:
+      cwe:
+        - "CWE-942: Permissive Cross-domain Policy with Untrusted Domain"
+        - "CWE-346: Origin Validation Error"
+      owasp:
+        - "A05:2021 - Security Misconfiguration"
+      references:
+        - https://cwe.mitre.org/data/definitions/346.html
+        - https://nvd.nist.gov/vuln/detail/CVE-2026-54290
+        - https://developer.mozilla.org/en-US/docs/Web/HTTP/CORS
+      category: security
+      subcategory: [vuln]
+      technology: [express, node, typescript]
+      confidence: HIGH
+      likelihood: HIGH
+      impact: HIGH
+      license: LGPL-2.1-only
+      vera-class: "2-permissive-cors"
+
+  - id: permissive-cors-reflect-origin-go
+    languages: [go]
+    severity: ERROR
+    message: >-
+      The Access-Control-Allow-Origin response header is set to the request's
+      own Origin header (origin reflection) in a raw net/http handler.
+      Reflecting the caller's origin trusts every site; with credentials enabled
+      any page can read this service's authenticated responses. Choose ACAO from
+      an explicit server-side allowlist instead of echoing r.Header.Get("Origin").
+    pattern-either:
+      - pattern: $W.Header().Set("Access-Control-Allow-Origin", $R.Header.Get("Origin"))
+      - pattern: $W.Header().Set("Access-Control-Allow-Origin", $R.Header.Get("origin"))
+      - pattern: $W.Header().Add("Access-Control-Allow-Origin", $R.Header.Get("Origin"))
+    metadata:
+      cwe:
+        - "CWE-942: Permissive Cross-domain Policy with Untrusted Domain"
+        - "CWE-346: Origin Validation Error"
+      owasp:
+        - "A05:2021 - Security Misconfiguration"
+      references:
+        - https://cwe.mitre.org/data/definitions/346.html
+        - https://cwe.mitre.org/data/definitions/942.html
+        - https://developer.mozilla.org/en-US/docs/Web/HTTP/CORS
+      category: security
+      subcategory: [vuln]
+      technology: [go]
+      confidence: HIGH
+      likelihood: HIGH
+      impact: HIGH
+      license: LGPL-2.1-only
+      vera-class: "2-permissive-cors"

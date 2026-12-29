@@ -1,0 +1,25 @@
+# VERA detection rule-pack - CodeQL query pack.
+#
+# STATUS: query stubs. These are structured, reviewed query skeletons. They are
+# NOT yet compiled in this workspace (no CodeQL CLI present). To finish/run them:
+#   1. Install the CodeQL CLI (https://github.com/github/codeql-cli-binaries).
+#   2. From this directory:  codeql pack install
+#   3. Build a database for a target repo:
+#        codeql database create db --language=javascript --source-root=<repo>
+#        codeql database create db --language=python     --source-root=<repo>
+#        codeql database create db --language=go         --source-root=<repo>
+#   4. Run a query:
+#        codeql database analyze db MissingWebSocketOriginValidation.ql --format=sarifv2.1.0 --output=out.sarif
+#
+# Each .ql file targets one language (declared by the library it imports). Run a
+# query only against a database built for that language. The exact standard-library
+# predicate names should be confirmed against the installed codeql/*-all version;
+# TODO markers in each query flag the spots that need a built database to validate.
+name: tqg/vera-serving-mcp-queries
+version: 0.1.0
+library: false
+warnOnImplicitThis: false
+dependencies:
+  codeql/javascript-all: "*"
+  codeql/python-all: "*"
+  codeql/go-all: "*"

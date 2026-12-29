@@ -1,0 +1,155 @@
+rules:
+  # ----------------------------------------------------------------------------
+  # Class 3: A security control that is present but inert. The guard exists in
+  # the code (so a reviewer sees "there is auth") but it can never deny: an auth
+  # function unconditionally returns allow, or an auth middleware is installed
+  # with its credential hardwired to None/empty. This is the "inert control"
+  # half of the sibling-path flaw class. The *sibling-route asymmetry* half
+  # (route A guarded, sibling route B not) needs whole-program route enumeration
+  # and is implemented as the CodeQL query SiblingRouteMissingAuthGuard.ql.
+  # ----------------------------------------------------------------------------
+
+  - id: inert-auth-guard-returns-constant-python
+    languages: [python]
+    severity: WARNING
+    message: >-
+      This function looks like an auth/authorization guard but its body
+      unconditionally allows (returns True, or is a no-op pass). A guard that
+      can never deny is an inert control: it reads as protection but enforces
+      nothing. Make it validate the credential and raise/deny on failure.
+    patterns:
+      - pattern-either:
+          - pattern: |
+              def $F(...):
+                  return True
+          - pattern: |
+              def $F(...):
+                  pass
+          - pattern: |
+              async def $F(...):
+                  return True
+          - pattern: |
+              async def $F(...):
+                  pass
+      - metavariable-regex:
+          metavariable: $F
+          regex: (?i).*(auth|verif|requir|guard|permission|apikey|api_key|is_admin|is_allowed|ensure_admin|access_check).*
+    metadata:
+      cwe:
+        - "CWE-693: Protection Mechanism Failure"
+      owasp:
+        - "A01:2021 - Broken Access Control"
+      references:
+        - https://cwe.mitre.org/data/definitions/693.html
+      category: security
+      subcategory: [audit]
+      technology: [python]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: HIGH
+      license: LGPL-2.1-only
+      vera-class: "3-inert-control"
+
+  - id: inert-auth-guard-returns-constant-go
+    languages: [go]
+    severity: WARNING
+    message: >-
+      This function looks like an auth/authorization guard but returns true
+      unconditionally. A guard that can never deny is an inert control.
+      Validate the credential and return false (or error) on failure.
+    patterns:
+      - pattern-either:
+          - pattern: |
+              func $F(...) bool { return true }
+          - pattern: |
+              func ($RECV $T) $F(...) bool { return true }
+      - metavariable-regex:
+          metavariable: $F
+          regex: (?i).*(auth|verif|requir|guard|permission|isadmin|isallowed|authoriz|authenticat).*
+    metadata:
+      cwe:
+        - "CWE-693: Protection Mechanism Failure"
+      owasp:
+        - "A01:2021 - Broken Access Control"
+      references:
+        - https://cwe.mitre.org/data/definitions/693.html
+      category: security
+      subcategory: [audit]
+      technology: [go]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: HIGH
+      license: LGPL-2.1-only
+      vera-class: "3-inert-control"
+
+  - id: inert-auth-guard-returns-constant-typescript
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: >-
+      This function looks like an auth/authorization guard but returns true
+      unconditionally. A guard that can never deny is an inert control.
+      Validate the credential and deny on failure.
+    patterns:
+      - pattern-either:
+          - pattern: |
+              function $F(...) { return true; }
+          - pattern: |
+              const $F = (...) => true
+          - pattern: |
+              const $F = (...) => { return true; }
+      - metavariable-regex:
+          metavariable: $F
+          regex: (?i).*(auth|verif|requir|guard|permission|isadmin|isallowed|authoriz|authenticat).*
+    metadata:
+      cwe:
+        - "CWE-693: Protection Mechanism Failure"
+      owasp:
+        - "A01:2021 - Broken Access Control"
+      references:
+        - https://cwe.mitre.org/data/definitions/693.html
+      category: security
+      subcategory: [audit]
+      technology: [typescript, express]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: HIGH
+      license: LGPL-2.1-only
+      vera-class: "3-inert-control"
+
+  - id: auth-middleware-empty-credential-python
+    languages: [python]
+    severity: ERROR
+    message: >-
+      An auth/API-key middleware is installed with its credential hardwired
+      to None/empty. The middleware is present but cannot authenticate
+      anything, so every route it "protects" is effectively open. This is the
+      inert-middleware pattern (a shared auth layer wired with no key).
+      Supply the real key from configuration and fail closed when it is unset.
+    patterns:
+      - pattern-either:
+          - pattern: |
+              $F(..., get_keys=lambda: (None, ...))
+          - pattern: |
+              $F(..., api_key=None, ...)
+          - pattern: |
+              $F(..., api_key="", ...)
+      - metavariable-regex:
+          metavariable: $F
+          regex: (?i).*(auth|api_key|apikey|middleware|key).*
+    metadata:
+      cwe:
+        - "CWE-693: Protection Mechanism Failure"
+        - "CWE-862: Missing Authorization"
+      owasp:
+        - "A01:2021 - Broken Access Control"
+      references:
+        - https://cwe.mitre.org/data/definitions/693.html
+        - https://cwe.mitre.org/data/definitions/862.html
+      category: security
+      subcategory: [vuln]
+      technology: [python, mcp]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: HIGH
+      license: LGPL-2.1-only
+      vera-class: "3-inert-control"

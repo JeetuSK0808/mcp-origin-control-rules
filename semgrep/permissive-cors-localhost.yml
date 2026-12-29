@@ -1,0 +1,104 @@
+rules:
+  # ----------------------------------------------------------------------------
+  # Class 2: Permissive CORS on a (typically localhost-bound) service. Allowing
+  # any origin together with credentials, or reflecting the request origin with
+  # credentials, lets any website read authenticated responses from the service.
+  # Real-world cases: CVE-2026-11624 / CVE-2026-9739 (MCP Toolbox for Databases,
+  # origin/CORS controls bypassed) and CVE-2026-54290 (origin reflected when
+  # credentials are enabled).
+  # ----------------------------------------------------------------------------
+
+  - id: permissive-cors-wildcard-credentials-python
+    languages: [python]
+    severity: ERROR
+    message: >-
+      FastAPI/Starlette CORSMiddleware allows all origins ("*") together with
+      allow_credentials=True. Browsers forbid this combination for a reason:
+      it is a request to let any site make credentialed cross-origin requests
+      and read the responses. Replace "*" with an explicit origin allowlist,
+      or set allow_credentials=False.
+    pattern-either:
+      - pattern: |
+          $APP.add_middleware(CORSMiddleware, ..., allow_origins=["*"], ..., allow_credentials=True, ...)
+      - pattern: |
+          $APP.add_middleware(CORSMiddleware, ..., allow_credentials=True, ..., allow_origins=["*"], ...)
+    metadata:
+      cwe:
+        - "CWE-942: Permissive Cross-domain Policy with Untrusted Domain"
+        - "CWE-346: Origin Validation Error"
+      owasp:
+        - "A05:2021 - Security Misconfiguration"
+      references:
+        - https://cwe.mitre.org/data/definitions/942.html
+        - https://nvd.nist.gov/vuln/detail/CVE-2026-11624
+        - https://developer.mozilla.org/en-US/docs/Web/HTTP/CORS
+      category: security
+      subcategory: [vuln]
+      technology: [fastapi, starlette, python]
+      confidence: HIGH
+      likelihood: HIGH
+      impact: HIGH
+      license: LGPL-2.1-only
+      vera-class: "2-permissive-cors"
+
+  - id: permissive-cors-wildcard-credentials-go
+    languages: [go]
+    severity: ERROR
+    message: >-
+      CORS options allow all origins ("*") together with
+      AllowCredentials:true (rs/cors, go-chi/cors). This lets any website
+      make credentialed cross-origin requests and read the responses. Set an
+      explicit AllowedOrigins allowlist, or AllowCredentials:false.
+    pattern: |
+      cors.Options{..., AllowedOrigins: []string{"*"}, ..., AllowCredentials: true, ...}
+    metadata:
+      cwe:
+        - "CWE-942: Permissive Cross-domain Policy with Untrusted Domain"
+        - "CWE-346: Origin Validation Error"
+      owasp:
+        - "A05:2021 - Security Misconfiguration"
+      references:
+        - https://cwe.mitre.org/data/definitions/942.html
+        - https://nvd.nist.gov/vuln/detail/CVE-2026-11624
+        - https://nvd.nist.gov/vuln/detail/CVE-2026-9739
+      category: security
+      subcategory: [vuln]
+      technology: [go, cors]
+      confidence: HIGH
+      likelihood: HIGH
+      impact: HIGH
+      license: LGPL-2.1-only
+      vera-class: "2-permissive-cors"
+
+  - id: permissive-cors-wildcard-credentials-typescript
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      Express cors() allows all origins ("*") or reflects the request origin
+      (origin:true) together with credentials:true. Reflecting the origin
+      with credentials is equivalent to trusting every site and is the
+      CVE-2026-54290 pattern. Use an explicit origin allowlist (string or a
+      function that checks against a list), or disable credentials.
+    pattern-either:
+      - pattern: |
+          cors({..., origin: "*", ..., credentials: true, ...})
+      - pattern: |
+          cors({..., origin: true, ..., credentials: true, ...})
+    metadata:
+      cwe:
+        - "CWE-942: Permissive Cross-domain Policy with Untrusted Domain"
+        - "CWE-346: Origin Validation Error"
+      owasp:
+        - "A05:2021 - Security Misconfiguration"
+      references:
+        - https://cwe.mitre.org/data/definitions/942.html
+        - https://nvd.nist.gov/vuln/detail/CVE-2026-54290
+        - https://developer.mozilla.org/en-US/docs/Web/HTTP/CORS
+      category: security
+      subcategory: [vuln]
+      technology: [express, typescript]
+      confidence: HIGH
+      likelihood: HIGH
+      impact: HIGH
+      license: LGPL-2.1-only
+      vera-class: "2-permissive-cors"

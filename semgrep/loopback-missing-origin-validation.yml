@@ -1,0 +1,135 @@
+rules:
+  # ----------------------------------------------------------------------------
+  # Class 1: Missing Origin/Host validation on loopback-bound HTTP/SSE/WebSocket
+  # transports. A transport meant for localhost is reachable from any web page the
+  # victim visits (DNS rebinding / CSWSH), because no Origin or Host check gates
+  # the handshake. Canonical real-world cases: CVE-2025-49596 (MCP Inspector) and
+  # CVE-2025-66414 (MCP TypeScript SDK, rebinding protection off by default).
+  # ----------------------------------------------------------------------------
+
+  - id: missing-mcp-transport-dns-rebinding-protection-python
+    languages: [python]
+    severity: ERROR
+    message: >-
+      MCP transport security is explicitly disabled. With DNS-rebinding
+      protection off (or TransportSecurityMiddleware constructed with no
+      settings), a loopback-bound HTTP/SSE server performs no Origin/Host
+      validation, so any website the user visits can reach it via DNS
+      rebinding. Set enable_dns_rebinding_protection=True and pin
+      allowed_hosts/allowed_origins to the loopback host and port.
+    patterns:
+      - pattern-either:
+          - pattern: |
+              TransportSecuritySettings(..., enable_dns_rebinding_protection=False, ...)
+          - pattern: |
+              TransportSecurityMiddleware(None)
+    metadata:
+      cwe:
+        - "CWE-1385: Missing Origin Validation in WebSockets"
+        - "CWE-346: Origin Validation Error"
+      owasp:
+        - "A05:2021 - Security Misconfiguration"
+      references:
+        - https://cwe.mitre.org/data/definitions/1385.html
+        - https://nvd.nist.gov/vuln/detail/CVE-2025-49596
+        - https://github.com/modelcontextprotocol/typescript-sdk/security/advisories/GHSA-w48q-cv73-mx4w
+      category: security
+      subcategory: [vuln]
+      technology: [mcp, python]
+      confidence: HIGH
+      likelihood: MEDIUM
+      impact: HIGH
+      license: LGPL-2.1-only
+      vera-class: "1-loopback-origin"
+
+  - id: missing-websocket-origin-check-go
+    languages: [go]
+    severity: ERROR
+    message: >-
+      WebSocket Origin validation is disabled. gorilla/websocket
+      CheckOrigin returning true unconditionally (or coder/websocket
+      InsecureSkipVerify=true) lets any cross-origin page open a socket to
+      this server (cross-site WebSocket hijacking). Validate the Origin
+      header against an explicit allowlist, or set OriginPatterns.
+    pattern-either:
+      - pattern: |
+          websocket.Upgrader{..., CheckOrigin: func(...) bool { return true }, ...}
+      - pattern: |
+          websocket.AcceptOptions{..., InsecureSkipVerify: true, ...}
+    metadata:
+      cwe:
+        - "CWE-1385: Missing Origin Validation in WebSockets"
+      owasp:
+        - "A05:2021 - Security Misconfiguration"
+      references:
+        - https://cwe.mitre.org/data/definitions/1385.html
+        - https://pkg.go.dev/github.com/gorilla/websocket#hdr-Origin_Considerations
+      category: security
+      subcategory: [vuln]
+      technology: [go, websocket]
+      confidence: HIGH
+      likelihood: MEDIUM
+      impact: HIGH
+      license: LGPL-2.1-only
+      vera-class: "1-loopback-origin"
+
+  - id: missing-mcp-streamable-http-rebinding-protection-typescript
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      StreamableHTTPServerTransport is created without
+      enableDnsRebindingProtection. On a loopback-bound, unauthenticated MCP
+      server this is the CVE-2025-66414 insecure default: a malicious page
+      can reach the transport via DNS rebinding. Pass
+      enableDnsRebindingProtection:true with allowedHosts/allowedOrigins, or
+      use the SDK's secure app helper.
+    patterns:
+      - pattern: |
+          new StreamableHTTPServerTransport({...})
+      - pattern-not: |
+          new StreamableHTTPServerTransport({..., enableDnsRebindingProtection: true, ...})
+    metadata:
+      cwe:
+        - "CWE-1385: Missing Origin Validation in WebSockets"
+        - "CWE-346: Origin Validation Error"
+      owasp:
+        - "A05:2021 - Security Misconfiguration"
+      references:
+        - https://github.com/modelcontextprotocol/typescript-sdk/security/advisories/GHSA-w48q-cv73-mx4w
+        - https://nvd.nist.gov/vuln/detail/CVE-2025-66414
+      category: security
+      subcategory: [vuln]
+      technology: [mcp, typescript]
+      confidence: HIGH
+      likelihood: MEDIUM
+      impact: HIGH
+      license: LGPL-2.1-only
+      vera-class: "1-loopback-origin"
+
+  - id: legacy-mcp-sse-transport-review-typescript
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: >-
+      Legacy SSEServerTransport has no built-in Origin/Host validation. If
+      this transport is bound to loopback for an HTTP server, confirm an
+      external Origin/Host check (middleware) gates it; otherwise it is
+      reachable via DNS rebinding (same class as CVE-2025-49596). Prefer the
+      StreamableHTTP transport with enableDnsRebindingProtection.
+    pattern: |
+      new SSEServerTransport(...)
+    metadata:
+      cwe:
+        - "CWE-1385: Missing Origin Validation in WebSockets"
+      owasp:
+        - "A05:2021 - Security Misconfiguration"
+      references:
+        - https://nvd.nist.gov/vuln/detail/CVE-2025-49596
+        - https://github.com/modelcontextprotocol/typescript-sdk/security/advisories/GHSA-w48q-cv73-mx4w
+      category: security
+      subcategory: [audit]
+      technology: [mcp, typescript]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: HIGH
+      license: LGPL-2.1-only
+      vera-class: "1-loopback-origin"
